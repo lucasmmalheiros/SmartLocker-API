@@ -1,0 +1,30 @@
+# Ambiente virtual e dependencias locais
+.venv/
+venv/
+env/
+
+# Python: cache e arquivos compilados
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Testes e cobertura
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Configuracoes locais e segredos
+.env
+.env.*
+!.env.example
+
+# Banco local de desenvolvimento (nao versionar dados locais)
+*.db
+*.sqlite
+*.sqlite3
+
+# Configuracoes locais de editores/sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
