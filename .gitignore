@@ -23,6 +23,10 @@ htmlcov/
 *.sqlite
 *.sqlite3
 
+# Arquivos de texto e anotações temporárias
+*.txt
+!requirements.txt
+
 # Configuracoes locais de editores/sistema
 .vscode/
 .idea/

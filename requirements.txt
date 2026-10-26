@@ -1,2 +1,16 @@
+# Dependências do projeto Smart Locker API
+
+# Framework Web assíncrono para criação de APIs RESTful e geração de documentação OpenAPI/Swagger
 fastapi[standard]
+
+# ORM para mapeamento objeto-relacional e manipulação do banco de dados SQLite
 sqlalchemy
+
+# Suporte aos fuso horários nativos do Python (ex: America/Sao_Paulo para o horário de Brasília)
+tzdata
+
+# Framework de testes automatizados para execução das suítes de testes de integração e contrato
+pytest
+
+# Cliente HTTP assíncrono exigido pelo TestClient do FastAPI para simulação de requisições nos testes
+httpx
