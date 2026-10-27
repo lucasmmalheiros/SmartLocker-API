@@ -3,7 +3,8 @@
 from datetime import datetime
 from typing import Any, Optional, cast
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -21,6 +22,12 @@ router = APIRouter(
     tags=["Dashboard - Gestão Web"],
 )
 
+# Esquema de autenticação Bearer nativo do FastAPI para integração perfeita com o Swagger UI (OpenAPI).
+security_scheme = HTTPBearer(
+    auto_error=False,
+    description="Insira apenas a chave do Token Bearer obtida na rota 'POST /dashboard/lockers'."
+)
+
 
 # =============================================================================
 # FUNCIONALIDADES AUXILIARES E DEPENDÊNCIAS DE SEGURANÇA
@@ -28,14 +35,14 @@ router = APIRouter(
 
 def obter_armario_autenticado_dashboard(
     id: Optional[int] = None,
-    authorization: Optional[str] = Header(None, description="Cabeçalho no formato 'Bearer <token>'."),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
     db: Session = Depends(get_db),
 ) -> models.Locker:
     """
     Função de dependência do FastAPI responsável por validar o Token Bearer da Dashboard.
     
     Passos de Execução:
-    1. Verifica a presença do cabeçalho 'Authorization' e do prefixo 'Bearer '.
+    1. Verifica a presença das credenciais Bearer fornecidas no cabeçalho HTTP.
     2. Extrai o token em texto plano e calcula seu hash SHA-256.
     3. Percorre os armários ativos no banco de dados para localizar aquele cujo
        'token_hash' armazenado na coluna 'configuracoes' seja idêntico ao hash enviado.
@@ -48,15 +55,15 @@ def obter_armario_autenticado_dashboard(
         401 Unauthorized: Token ausente, formato inválido, expirado ou revogado.
         403 Forbidden: O token é válido, mas pertence a outro armário.
     """
-    # Passo 1: Valida se o cabeçalho Authorization foi enviado e se utiliza o esquema Bearer
-    if not authorization or not authorization.startswith("Bearer "):
+    # Passo 1: Valida se o cabeçalho Authorization foi enviado e se possui credenciais no esquema Bearer
+    if not credentials or not credentials.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Cabeçalho Authorization: Bearer <token> é obrigatório.",
         )
 
-    # Extrai a string pura do token removendo o prefixo "Bearer " e espaços nas extremidades
-    token_plano = authorization.replace("Bearer ", "").strip()
+    # Extrai a string pura do token (o HTTPBearer já remove a palavra 'Bearer ' automaticamente)
+    token_plano = credentials.credentials.strip()
     if not token_plano:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

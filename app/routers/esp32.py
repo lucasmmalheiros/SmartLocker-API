@@ -3,9 +3,10 @@
 from datetime import datetime
 from typing import Any, Optional, cast
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
-from sqlalchemy.orm.attributes import flag_modified  # <-- Adicione este import
+from sqlalchemy.orm.attributes import flag_modified
 
 from ..database import get_db
 from .. import models, schemas, security
@@ -18,6 +19,11 @@ from .. import models, schemas, security
 router = APIRouter(
     prefix="/esp32",
     tags=["ESP32 - Integração Hardware"],
+)
+
+security_scheme_esp32 = HTTPBearer(
+    auto_error=False,
+    description="Cabeçalho opcional no formato 'Bearer <token_esp32>'."
 )
 
 
@@ -42,7 +48,7 @@ def atualizar_heartbeat(locker: models.Locker, db: Session) -> None:
 
 def obter_armario_autenticado_esp32(
     mac_address: str,
-    authorization: Optional[str] = Header(None, description="Cabeçalho no formato 'Bearer <token_esp32>'."),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme_esp32),
     db: Session = Depends(get_db),
 ) -> models.Locker:
     """
