@@ -229,22 +229,19 @@ def atualizar_estado_esp32(
     db: Session = Depends(get_db),
 ):
     """
-    Sincroniza o estado físico dos sensores (porta, trava) e da FSM do ESP32.
+    Sincroniza o estado físico dos sensores (porta, trava), a FSM e a flag 'receber_comando' do ESP32.
     
-    Lógica Dinâmica do 'receber_comando':
-    - True: Se 'estado_maquina' for "ESTADO_PADRAO" ou "ESTADO_TRAVA_ABERTA".
-    - False: Se 'estado_maquina' for "ESTADO_BLUETOOTH", "ESTADO_GERENCIAR_TAG" ou "ESTADO_RESET".
+    A definição de 'receber_comando' é fornecida diretamente pelo firmware do ESP32:
+    - True: O armário está no modo operacional padrão ou trava aberta e aceita comandos da Dashboard.
+    - False: O armário está em modos locais/manuais (ex: Bluetooth, Gerenciar TAG ou Reset) e bloqueia comandos remotos.
     """
     estado_fsm = dados.estado_maquina.strip()
 
-    # Avalia se a FSM do firmware está em um estado apto a acatar comandos remotos
-    pode_receber = estado_fsm in ("ESTADO_PADRAO", "ESTADO_TRAVA_ABERTA")
-
-    # Sobrescreve as colunas físicas e lógicas no banco de dados
+    # Sobrescreve as colunas físicas e lógicas no banco de dados com os valores informados pelo ESP32
     setattr(locker, "porta_fechada", dados.porta_fechada)
     setattr(locker, "trava_aberta", dados.trava_aberta)
     setattr(locker, "estado_maquina", estado_fsm)
-    setattr(locker, "receber_comando", pode_receber)
+    setattr(locker, "receber_comando", dados.receber_comando)
 
     db.commit()
 

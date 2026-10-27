@@ -247,18 +247,13 @@ class Esp32LockerRegisterRequest(BaseModel):
 # -----------------------------------------------------------------------------
 class Esp32LockerStateUpdateRequest(BaseModel):
     """
-    Payload enviado pelo ESP32 para reportar a leitura instantânea dos sensores e o estado da FSM.
+    Payload enviado pelo ESP32 para reportar a leitura instantânea dos sensores,
+    o estado atual da FSM e a permissão para recebimento de comandos remotos.
     """
-    mac_address: str = Field(..., description="Endereço MAC do ESP32.")
-    porta_fechada: bool = Field(..., description="Estado do sensor fim de curso.")
-    trava_aberta: bool = Field(..., description="Estado do relé da trava elétrica.")
-    estado_maquina: str = Field(..., description="Estado atual da FSM do ESP32.")
-
-    @field_validator("mac_address")
-    @classmethod
-    def validar_mac(cls, v):
-        return normalizar_mac_address(v)
-
+    porta_fechada: bool = Field(..., description="Estado do sensor fim de curso (True = Fechada).")
+    trava_aberta: bool = Field(..., description="Estado do relé da trava elétrica (True = Aberta/Solenoide recuado).")
+    estado_maquina: str = Field(..., description="Estado atual da FSM do ESP32 (ex: 'ESTADO_PADRAO').")
+    receber_comando: bool = Field(..., description="Indica se o armário está apto a receber comandos remotos da Dashboard no momento.")
 
 # -----------------------------------------------------------------------------
 # Sincronização de Cadastro Local de TAGs (`POST/DELETE /esp32/lockers/{mac}/tags`)

@@ -49,8 +49,11 @@ SmartLocker-API/
 # Criação do ambiente virtual
 python -m venv .venv
 
-# Ativação do ambiente virtual
+# Ativação do ambiente virtual  ao PowerShell
 .\.venv\Scripts\Activate.ps1
+
+# Ativação do ambiente virtual ao CMD 
+.\.venv\Scripts\activate.bat
 
 # Atualização do pip e instalação das dependências
 python -m pip install --upgrade pip
