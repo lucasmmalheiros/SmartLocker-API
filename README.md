@@ -63,21 +63,20 @@ SmartLocker-API/
 #### 1. Criar e Ativar o Ambiente Virtual
 
 * **No PowerShell:**
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
 ```
 
-
 * **No CMD (Prompt de Comando):**
+
 ```cmd
 python -m venv .venv
 .\.venv\Scripts\activate.bat
 
 ```
-
-
 
 #### 2. Instalar as Dependências
 
@@ -98,20 +97,21 @@ pip install -r requirements.txt
 #### 4. Execução em Segundo Plano (Background)
 
 * **Via Prompt de Comando (CMD):**
+
 ```cmd
 start /B uvicorn app.main:app --host 0.0.0.0 --port 8000 > app.log 2>&1
 
 ```
 
-
 * **Via PowerShell:**
+
 ```powershell
 Start-Process -FilePath "uvicorn" -ArgumentList "app.main:app --host 0.0.0.0 --port 8000" -WindowStyle Hidden
 
 ```
 
-
 * **Encerrar o serviço em segundo plano no Windows:**
+
 ```cmd
 # Identifica o número do processo (PID) ocupando a porta 8000
 netstat -ano | findstr :8000
@@ -121,27 +121,15 @@ taskkill /PID <NUMERO_DO_PID> /F
 
 ```
 
-
-
 ---
 
-### 🐧 No Linux ou Termux (Android)
+### 🐧 No Linux
 
-#### Pré-requisitos no Termux (Android):
-
-No Termux, instale as ferramentas e compiladores C/C++ antes do `pip`:
-
-```bash
-pkg update && pkg upgrade -y
-pkg install python clang make libffi openssl -y
-
-```
-
-#### 1. Instalação e Configuração:
+#### 1. Instalação e Configuração
 
 ```bash
 # Criar e ativar o ambiente virtual
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 
 # Instalar as dependências
@@ -153,14 +141,14 @@ chmod +x iniciar.sh
 
 ```
 
-#### 2. Execução em Primeiro Plano:
+#### 2. Execução em Primeiro Plano
 
 ```bash
 ./iniciar.sh
 
 ```
 
-#### 3. Execução em Segundo Plano (Background):
+#### 3. Execução em Segundo Plano (Background)
 
 ```bash
 nohup ./iniciar.sh > app.log 2>&1 &
@@ -169,7 +157,7 @@ nohup ./iniciar.sh > app.log 2>&1 &
 
 > Os logs de saída serão gravados no arquivo `app.log` criado na raiz do projeto.
 
-#### 4. Gerenciamento e Encerramento do Processo (Linux/Termux):
+#### 4. Gerenciamento e Encerramento do Processo
 
 ```bash
 # Verificar os processos do Uvicorn em execução
@@ -184,11 +172,63 @@ kill -9 <PID>
 
 ---
 
+### 📱 No Termux (Android)
+
+Devido às restrições de memória do Android e ao uso de dependências em Rust (como `pydantic-core`), a instalação via compilação tradicional pode falhar. A forma mais estável no Termux é utilizando os binários pré-compilados (*wheels*) mantidos pelo repositório da comunidade **TUR PyPI**.
+
+#### 1. Limpeza de Instalações Anteriores (Opcional)
+
+Se você tentou instalar anteriormente e enfrentou erros de compilação ou dependências do `pkg`:
+
+```bash
+deactivate 2>/dev/null
+rm -rf .venv
+apt --fix-broken install -y
+
+```
+
+#### 2. Criar e Ativar o Ambiente Virtual
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+
+```
+
+#### 3. Instalar as Dependências Pré-compiladas
+
+```bash
+pip install --upgrade pip setuptools wheel
+pip install --extra-index-url https://termux-user-repository.github.io/pypi/ -r requirements.txt
+
+```
+
+> **Nota:** O parâmetro `--extra-index-url [https://termux-user-repository.github.io/pypi/](https://termux-user-repository.github.io/pypi/)` faz o `pip` baixar os arquivos `.whl` pré-compilados diretamente para a arquitetura do Android, evitando falhas de compilação e estouro de memória RAM.
+
+#### 4. Execução e Gerenciamento
+
+```bash
+# Dar permissão de execução
+chmod +x iniciar.sh
+
+# Executar em primeiro plano
+./iniciar.sh
+
+# Executar em segundo plano (background)
+nohup ./iniciar.sh > app.log 2>&1 &
+
+# Encerrar o processo no Termux
+pkill -f uvicorn
+
+```
+
+---
+
 ### 📍 Endereços de Acesso da API
 
-* **Localhost**: `[http://127.0.0.1:8000](http://127.0.0.1:8000)`
-* **Swagger UI**: `[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)`
-* **ReDoc**: `[http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)`
+* **Localhost**: [http://127.0.0.1:8000](http://127.0.0.1:8000)
+* **Swagger UI**: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+* **ReDoc**: [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
 
 ---
 
