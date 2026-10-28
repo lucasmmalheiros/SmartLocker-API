@@ -1,17 +1,22 @@
 # app/security.py
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import hashlib
 import secrets
-from zoneinfo import ZoneInfo
-
-# Define a zona temporal oficial adotada por todo o backend para sincronização do heartbeat e logs.
-FUSO_HORARIO_BRASILIA = ZoneInfo("America/Sao_Paulo")
-
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # -----------------------------------------------------------------------------
-# GERENCIAMENTO TEMPORAL E CONVERSÃO DE FUSO HORÁRIO
+# GERENCIAMENTO TEMPORAL E CONVERSÃO DE FUSO HORÁRIO (MULTIPLATAFORMA)
 # -----------------------------------------------------------------------------
+# Tenta carregar a base temporal IANA oficial ("America/Sao_Paulo").
+# Caso o ambiente Linux/Termux não possua a base de dados temporal do SO instalada,
+# executa o fallback transparente para o fuso fixo UTC-3 (Horário Oficial de Brasília).
+try:
+    FUSO_HORARIO_BRASILIA = ZoneInfo("America/Sao_Paulo")
+except ZoneInfoNotFoundError:
+    FUSO_HORARIO_BRASILIA = timezone(timedelta(hours=-3))
+
+
 def agora_brasilia() -> datetime:
     """
     Retorna o objeto 'datetime' atual explicitamente localizado no fuso horário de Brasília (UTC-3).

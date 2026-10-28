@@ -1,16 +1,16 @@
-# Dependências do projeto Smart Locker API
+# Dependências do projeto Smart Locker API Multiplataforma
 
-# Framework Web assíncrono para criação de APIs RESTful e geração de documentação OpenAPI/Swagger
-fastapi[standard]
+# Framework Web assíncrono para criação de APIs RESTful
+fastapi>=0.100.0
+
+# Servidor ASGI para execução da aplicação FastAPI em modo assíncrono
+uvicorn[standard]>=0.20.0
 
 # ORM para mapeamento objeto-relacional e manipulação do banco de dados SQLite
-sqlalchemy
+sqlalchemy>=2.0.0
 
-# Suporte aos fuso horários nativos do Python (ex: America/Sao_Paulo para o horário de Brasília)
+# Validação e serialização de dados com Schemas Pydantic
+pydantic>=2.0.0
+
+# Pacote com base de dados de fuso horário IANA (Garante o fuso de Brasília no Linux/Termux)
 tzdata
-
-# Framework de testes automatizados para execução das suítes de testes de integração e contrato
-pytest
-
-# Cliente HTTP assíncrono exigido pelo TestClient do FastAPI para simulação de requisições nos testes
-httpx
