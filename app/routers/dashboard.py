@@ -660,42 +660,8 @@ def consultar_status_comando(
             mensagem=cast(Optional[str], comando.mensagem_retorno) or "Comando em fila/processamento no ESP32.",
         )
 
-    # Caso o comando já tenha sido finalizado pelo ESP32 com resultado de 'sucesso'
-    if cast(str, comando.estado) == "Executado" and cast(str, comando.status_execucao) == "sucesso":
-        tag_hex = cast(Optional[str], comando.tag_hex)
-
-        # Trata comandos que cadastram ou capturam novas TAGs
-        if cast(str, comando.comando) in ("ADICIONAR_TAG", "LER_NOVA_TAG") and tag_hex:
-            # Cadastra a TAG na tabela central caso ainda não exista
-            tag_obj = db.query(models.Tag).filter(models.Tag.uid == tag_hex).first()
-            if tag_obj is None:
-                tag_obj = models.Tag(uid=tag_hex, tipo="USER", ativa=True)
-                db.add(tag_obj)
-                db.flush()
-            elif not cast(bool, tag_obj.ativa):
-                setattr(tag_obj, "ativa", True)
-
-            # Garante a inserção do vínculo de permissão na tabela 'tag_locker_permissions'
-            if cast(str, tag_obj.tipo) != "ADMIN":
-                permissao = db.query(models.TagLockerPermission).filter(
-                    models.TagLockerPermission.tag_id == tag_obj.id,
-                    models.TagLockerPermission.locker_id == locker.id,
-                ).first()
-                if permissao is None:
-                    db.add(models.TagLockerPermission(tag_id=cast(int, tag_obj.id), locker_id=cast(int, locker.id)))
-            db.commit()
-
-        # Trata comandos que removem/revogam permissões de TAGs
-        elif cast(str, comando.comando) == "REMOVER_TAG" and tag_hex:
-            tag_obj = db.query(models.Tag).filter(models.Tag.uid == tag_hex).first()
-            if tag_obj:
-                permissao = db.query(models.TagLockerPermission).filter(
-                    models.TagLockerPermission.tag_id == tag_obj.id,
-                    models.TagLockerPermission.locker_id == locker.id,
-                ).first()
-                if permissao:
-                    db.delete(permissao)
-                    db.commit()
+    # Obs.: as permissões de TAG são gravadas em 'PATCH /esp32/comandos/{id}/concluido', no momento
+    # em que o ESP32 reporta a conclusão. Esta rota é somente leitura.
 
     # Prepara a mensagem amigável de desfecho da operação
     msg_sucesso = "Operação concluída com sucesso" if cast(str, comando.status_execucao) == "sucesso" else "Falha na execução do comando no hardware"

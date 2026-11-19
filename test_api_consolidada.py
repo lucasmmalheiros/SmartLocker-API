@@ -197,6 +197,7 @@ def test_dashboard_cadastra_e_lista_tags(client):
             "porta_fechada": True,
             "trava_aberta": False,
             "estado_maquina": "ESTADO_PADRAO",
+            "receber_comando": True,
         },
     )
 
@@ -224,6 +225,7 @@ def test_dashboard_abrir_cria_comando_na_fila(client):
             "porta_fechada": True,
             "trava_aberta": False,
             "estado_maquina": "ESTADO_PADRAO",
+            "receber_comando": True,
         },
     )
 
@@ -277,6 +279,7 @@ def test_esp32_polling_e_conclusao_de_comando(client):
             "porta_fechada": True,
             "trava_aberta": False,
             "estado_maquina": "ESTADO_PADRAO",
+            "receber_comando": True,
         },
     )
 
@@ -348,3 +351,119 @@ def test_esp32_reset_de_fabrica(client):
         assert getattr(locker, "ativo") is False
     finally:
         db.close()
+
+
+# =============================================================================
+# 4. TESTES DE REGRESSÃO DAS CORREÇÕES DE INTEGRAÇÃO ESP32 <-> API
+# =============================================================================
+
+def heartbeat_auxiliar(client, mac="AABBCCDDEE01", porta_fechada=True, trava_aberta=False):
+    """Envia o heartbeat no mesmo formato do firmware e garante que foi aceito."""
+    r = client.post(
+        f"/esp32/lockers/{mac}/estado",
+        json={
+            "mac_address": mac,
+            "porta_fechada": porta_fechada,
+            "trava_aberta": trava_aberta,
+            "estado_maquina": "ESTADO_PADRAO",
+            "receber_comando": True,
+        },
+    )
+    assert r.status_code == 200, r.text
+
+
+def test_heartbeat_atualiza_estado_da_porta(client):
+    """O heartbeat com 'receber_comando' grava porta/trava; sem o campo a API responde 422."""
+    token, locker_id = token_armario_auxiliar(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    r = client.post(
+        "/esp32/lockers/AABBCCDDEE01/estado",
+        json={"porta_fechada": False, "trava_aberta": False, "estado_maquina": "ESTADO_PADRAO"},
+    )
+    assert r.status_code == 422
+
+    heartbeat_auxiliar(client, porta_fechada=False)
+    estado = client.get(f"/dashboard/lockers/{locker_id}/estado", headers=headers).json()
+    assert estado["porta_fechada"] is False
+    assert estado["online"] is True
+
+
+def test_ler_nova_tag_grava_permissao_na_conclusao_do_esp32(client):
+    """A permissão é gravada quando o ESP32 conclui o comando, sem depender da Dashboard consultar o status."""
+    token, locker_id = token_armario_auxiliar(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    heartbeat_auxiliar(client)
+
+    cmd_id = client.post(f"/dashboard/lockers/{locker_id}/comandos/ler-tag", headers=headers).json()["comando_id"]
+    client.get("/esp32/lockers/AABBCCDDEE01/comandos")
+    r = client.patch(
+        f"/esp32/comandos/{cmd_id}/concluido",
+        json={
+            "mac_address": "AABBCCDDEE01",
+            "comando": "LER_NOVA_TAG",
+            "status_execucao": "sucesso",
+            "tag_hex": "0badcafe",
+            "mensagem_retorno": "COMANDO_LER_NOVA_TAG_SUCESSO",
+        },
+    )
+    assert r.status_code == 200, r.text
+
+    tags = client.get(f"/dashboard/lockers/{locker_id}/tags", headers=headers).json()
+    assert "0BADCAFE" in [t["tag_hex"] for t in tags]
+
+
+def test_remover_tag_revoga_permissao_na_conclusao_do_esp32(client):
+    """REMOVER_TAG concluído pelo ESP32 remove a permissão do banco imediatamente."""
+    token, locker_id = token_armario_auxiliar(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    client.post("/esp32/lockers/AABBCCDDEE01/tags", json={"uid_hex": "11223344"})
+    heartbeat_auxiliar(client)
+
+    cmd_id = client.delete(f"/dashboard/lockers/{locker_id}/tags/11223344", headers=headers).json()["comando_id"]
+    client.get("/esp32/lockers/AABBCCDDEE01/comandos")
+    r = client.patch(
+        f"/esp32/comandos/{cmd_id}/concluido",
+        json={"mac_address": "AABBCCDDEE01", "comando": "REMOVER_TAG", "status_execucao": "sucesso"},
+    )
+    assert r.status_code == 200, r.text
+
+    tags = client.get(f"/dashboard/lockers/{locker_id}/tags", headers=headers).json()
+    assert "11223344" not in [t["tag_hex"] for t in tags]
+
+
+def test_falha_registra_codigo_enviado_pelo_firmware(client):
+    """Quando o ESP32 informa um código 'FALHA_*', ele é usado como evento no histórico."""
+    token, locker_id = token_armario_auxiliar(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    heartbeat_auxiliar(client)
+
+    cmd_id = client.post(f"/dashboard/lockers/{locker_id}/comandos/ler-tag", headers=headers).json()["comando_id"]
+    client.get("/esp32/lockers/AABBCCDDEE01/comandos")
+    client.patch(
+        f"/esp32/comandos/{cmd_id}/concluido",
+        json={
+            "mac_address": "AABBCCDDEE01",
+            "comando": "LER_NOVA_TAG",
+            "status_execucao": "falha",
+            "tag_hex": "A1B2C3D4",
+            "mensagem_retorno": "FALHA_TAG_ADMIN_NAO_PERMITIDA",
+        },
+    )
+    logs = client.get(f"/dashboard/lockers/{locker_id}/logs", headers=headers).json()["logs"]
+    assert logs[0]["evento"] == "FALHA_TAG_ADMIN_NAO_PERMITIDA"
+
+
+def test_esp32_nao_conclui_comando_de_outro_armario(client):
+    """Um armário não pode concluir comandos que pertencem a outro armário."""
+    token, locker_id = token_armario_auxiliar(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    registrar_armario_auxiliar(client, mac="AABBCCDDEE02", nome="Armario_02")
+    heartbeat_auxiliar(client)
+
+    cmd_id = client.post(f"/dashboard/lockers/{locker_id}/comandos/abrir", headers=headers).json()["comando_id"]
+    r = client.patch(
+        f"/esp32/comandos/{cmd_id}/concluido",
+        json={"mac_address": "AABBCCDDEE02", "comando": "ABRIR_PORTA", "status_execucao": "sucesso"},
+    )
+    assert r.status_code == 403

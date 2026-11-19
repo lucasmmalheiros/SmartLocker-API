@@ -1,6 +1,7 @@
 # app/routers/esp32.py
 
 from datetime import datetime
+import re
 from typing import Any, Optional, cast
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -434,6 +435,48 @@ def confirmar_comando_em_execucao_esp32(
     }
 
 
+# Padrão de códigos de falha enviados pelo firmware em 'mensagem_retorno' (ex: 'FALHA_INCLUSAO_MEMORIA_CHEIA')
+PADRAO_CODIGO_FALHA = re.compile(r"^FALHA_[A-Z0-9_]+$")
+
+
+def aplicar_permissoes_do_comando(db: Session, locker: models.Locker, tipo_cmd: str, tag_hex: Optional[str]) -> None:
+    """
+    Reflete no banco central o efeito de um comando de TAG concluído com sucesso no ESP32.
+
+    Executado no momento em que o ESP32 reporta a conclusão (e não quando a Dashboard consulta
+    o status), para que a permissão seja gravada mesmo que a Dashboard pare de acompanhar o comando.
+    """
+    if not tag_hex:
+        return
+
+    if tipo_cmd in ("ADICIONAR_TAG", "LER_NOVA_TAG"):
+        tag_obj = db.query(models.Tag).filter(models.Tag.uid == tag_hex).first()
+        if tag_obj is None:
+            tag_obj = models.Tag(uid=tag_hex, tipo="USER", ativa=True)
+            db.add(tag_obj)
+            db.flush()
+        elif not cast(bool, tag_obj.ativa):
+            setattr(tag_obj, "ativa", True)
+
+        if cast(str, tag_obj.tipo) != "ADMIN":
+            permissao = db.query(models.TagLockerPermission).filter(
+                models.TagLockerPermission.tag_id == tag_obj.id,
+                models.TagLockerPermission.locker_id == locker.id,
+            ).first()
+            if permissao is None:
+                db.add(models.TagLockerPermission(tag_id=cast(int, tag_obj.id), locker_id=cast(int, locker.id)))
+
+    elif tipo_cmd == "REMOVER_TAG":
+        tag_obj = db.query(models.Tag).filter(models.Tag.uid == tag_hex).first()
+        if tag_obj:
+            permissao = db.query(models.TagLockerPermission).filter(
+                models.TagLockerPermission.tag_id == tag_obj.id,
+                models.TagLockerPermission.locker_id == locker.id,
+            ).first()
+            if permissao:
+                db.delete(permissao)
+
+
 @router.patch("/comandos/{id}/concluido")
 def concluir_comando_esp32(
     id: int,
@@ -465,6 +508,10 @@ def concluir_comando_esp32(
     comando = db.query(models.ComandoPendente).filter(models.ComandoPendente.id == id).first()
     if comando is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comando não encontrado.")
+
+    # Impede que um armário conclua comandos de outro armário
+    if cast(int, comando.locker_id) != cast(int, locker.id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Este comando pertence a outro armário.")
 
     status_res = dados.status_execucao
     # Se a requisição trouxe um UID de TAG (ex: no comando LER_NOVA_TAG), utiliza-o; do contrário usa o do comando
@@ -505,6 +552,15 @@ def concluir_comando_esp32(
             evento_log = "COMANDO_REMOVER_TAG_SUCESSO"
         else:
             evento_log = "FALHA_REMOVER_TAG"
+
+    # Em caso de falha, se o firmware informou um código específico (ex: 'FALHA_TAG_ADMIN_NAO_PERMITIDA'),
+    # ele descreve melhor o motivo do que o código genérico escolhido acima
+    if status_res == "falha" and dados.mensagem_retorno and PADRAO_CODIGO_FALHA.match(dados.mensagem_retorno.strip()):
+        evento_log = dados.mensagem_retorno.strip()
+
+    # Grava/remove a permissão da TAG no banco central já na conclusão do comando
+    if status_res == "sucesso":
+        aplicar_permissoes_do_comando(db, locker, tipo_cmd, tag_hex)
 
     # Registra o evento no histórico de auditoria com origem obrigatória 'ESP32'
     log_auditoria = models.AccessLog(
